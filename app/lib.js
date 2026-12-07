@@ -8,6 +8,16 @@ export const LEVEL_LABELS = {
   advanced: "Advanced",
 };
 
+// Labels for the levels some activities set for themselves (kayaking). Used where only a level key is known.
+export const EXTRA_LEVEL_LABELS = {
+  no_cert: "No certificate",
+  star_1: "1 Star",
+  star_2: "2 Star",
+  star_3_plus: "3 Star and above",
+};
+
+export const DEFAULT_LEVELS = LEVELS.map((key) => ({ key, label: LEVEL_LABELS[key], learner: key === "never_tried" }));
+
 export const STATUS_LABELS = {
   flagged: "Flags raised",
   unavailable: "Assessment unavailable",
@@ -79,6 +89,48 @@ export function levelFromQuery(search) {
   return LEVELS.includes(v) ? v : "beginner";
 }
 
+// The skill levels for an activity from the catalog. An activity with no "levels" has the four it always had. One that
+// sets its own gets exactly that list, checked again here: anything odd means no levels at all, never the old four.
+const LEVEL_KEY = /^[a-z][a-z0-9_]{0,19}$/;
+export function levelsFor(activity) {
+  if (!activity || typeof activity !== "object" || !Object.prototype.hasOwnProperty.call(activity, "levels")) {
+    return DEFAULT_LEVELS.map((l) => ({ ...l }));
+  }
+  const raw = activity.levels;
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > 8) return [];
+  const out = [];
+  const seen = new Set();
+  for (const item of raw) {
+    if (!item || typeof item !== "object") return [];
+    const { key, label } = item;
+    if (typeof key !== "string" || !LEVEL_KEY.test(key) || seen.has(key)) return [];
+    const clean = typeof label === "string" ? label.replace(/\s+/g, " ").trim() : "";
+    if (clean.length < 1 || clean.length > 40 || /[\u0000-\u001f]/.test(clean)) return [];
+    if (item.learner !== undefined && typeof item.learner !== "boolean") return [];
+    seen.add(key);
+    out.push({ key, label: clean, learner: item.learner === true });
+  }
+  return out;
+}
+
+// The level a visitor starts on: the first that is not the learner level.
+export function defaultLevelKey(levels) {
+  if (!Array.isArray(levels) || levels.length === 0) return null;
+  const first = levels.find((l) => l && !l.learner);
+  return (first || levels[0]).key;
+}
+
+// A wanted level if this activity has it, otherwise the activity's default. Never invented.
+export function resolveLevel(raw, levels) {
+  if (Array.isArray(levels) && levels.some((l) => l && l.key === raw)) return raw;
+  return defaultLevelKey(levels);
+}
+
+export function levelLabelFor(levels, key) {
+  const hit = Array.isArray(levels) ? levels.find((l) => l && l.key === key) : null;
+  return hit ? hit.label : (LEVEL_LABELS[key] ?? EXTRA_LEVEL_LABELS[key] ?? String(key || ""));
+}
+
 export function isSafeHttpsUrl(u) {
   try {
     return new URL(u).protocol === "https:";
@@ -123,6 +175,22 @@ export function selectionFromQuery(search) {
 export function pickOption(options, wantedSlug) {
   if (!Array.isArray(options) || options.length === 0) return null;
   return options.find((o) => o.slug === wantedSlug) ?? options[0];
+}
+
+// A spot that was renamed has an old and a new slug. A link or bookmark with either still opens the same spot, whichever
+// of the two the catalog has, so a rename never silently sends someone to the first spot in the list.
+export const SPOT_SLUG_ALIASES = {
+  "east-coast-parkway-carpark-e5": "east-coast-carpark-f3",
+  "east-coast-carpark-f3": "east-coast-parkway-carpark-e5",
+};
+
+export function pickSpotOption(options, wantedSlug) {
+  if (!Array.isArray(options) || options.length === 0) return null;
+  const exact = options.find((o) => o && o.slug === wantedSlug);
+  if (exact) return exact;
+  const alias = typeof wantedSlug === "string" && Object.prototype.hasOwnProperty.call(SPOT_SLUG_ALIASES, wantedSlug)
+    ? SPOT_SLUG_ALIASES[wantedSlug] : null;
+  return (alias && options.find((o) => o && o.slug === alias)) || options[0];
 }
 
 export function errorMessage(kind, status) {
@@ -375,7 +443,7 @@ export function buildView(p) {
 
   return {
     spotName: p?.spot?.name ?? "",
-    levelLabel: LEVEL_LABELS[p?.level] ?? String(p?.level || ""),
+    levelLabel: LEVEL_LABELS[p?.level] ?? EXTRA_LEVEL_LABELS[p?.level] ?? String(p?.level || ""),
     updated: formatTimeSGT(p?.generated_at),
     headline: wind ? windHeadline(wind) : null,
     windLine: windView ? `${windView.big} \u00b7 ${windView.directionShort}` : null,
