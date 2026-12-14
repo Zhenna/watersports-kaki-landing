@@ -160,6 +160,16 @@ export function resolveLevel(raw, levels) {
   return defaultLevelKey(levels);
 }
 
+// The level and the sport as one phrase, for the Wind card: "Beginner windsurfing", "2 Star kayaking". A level that is a
+// grade of a kind of boat, such as "Dinghy Level 1", reads "Level 1 dinghy": the boat already says what the sport is.
+export function levelTag(levelLabel, activityName) {
+  const label = typeof levelLabel === "string" ? levelLabel.trim() : "";
+  const m = /^([A-Za-z]+) (Level \d+)$/.exec(label);
+  if (m) return `${m[2]} ${m[1].toLowerCase()}`;
+  const sport = typeof activityName === "string" ? activityName.toLowerCase() : "";
+  return [label, sport].filter(Boolean).join(" ");
+}
+
 export function levelLabelFor(levels, key) {
   const hit = Array.isArray(levels) ? levels.find((l) => l && l.key === key) : null;
   return hit ? hit.label : (LEVEL_LABELS[key] ?? EXTRA_LEVEL_LABELS[key] ?? String(key || ""));
@@ -185,13 +195,17 @@ export function catalogSpotsUrl(config, activity) {
   return `${base(config)}/api/catalog/spots?${new URLSearchParams({ activity })}`;
 }
 
-export function conditionsUrl(config, { spot, activity, level }) {
+// craft is the boat, for a sport whose limits depend on it (sailing). Left out when there is none, so every other
+// sport asks exactly what it always did.
+export function conditionsUrl(config, { spot, activity, level, craft }) {
   const q = new URLSearchParams({ activity, level });
+  if (craft) q.set("craft", craft);
   return `${base(config)}/api/spots/${encodeURIComponent(spot)}/conditions?${q}`;
 }
 
-export function forecastUrl(config, { spot, activity, level }) {
+export function forecastUrl(config, { spot, activity, level, craft }) {
   const q = new URLSearchParams({ activity, level });
+  if (craft) q.set("craft", craft);
   return `${base(config)}/api/spots/${encodeURIComponent(spot)}/forecast?${q}`;
 }
 

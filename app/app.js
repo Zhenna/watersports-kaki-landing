@@ -1,6 +1,6 @@
 import { CONFIG } from "./config.js";
 import {
-  DEFAULT_LEVELS, levelsFor, levelHintFor, pilotSentence, resolveLevel, levelLabelFor, selectionFromQuery, pickOption, pickSpotOption, catalogActivitiesUrl,
+  DEFAULT_LEVELS, levelsFor, levelHintFor, pilotSentence, resolveLevel, levelLabelFor, levelTag, selectionFromQuery, pickOption, pickSpotOption, catalogActivitiesUrl,
   catalogSpotsUrl, conditionsUrl, forecastUrl, buildView, planDayView, forecastDates, forecastBands, bandLabels, errorMessage,
   FAIL_CLOSED_NOTE, upcomingDays, formHint,
 } from "./lib.js";
@@ -16,7 +16,7 @@ import {
   thunderCounted, windowKey,
 } from "./expedition.js";
 import { inviteFromQuery, inviteLink, inviteMessage, waShareUrl } from "./session-share.js";
-import { expeditionLevelNote, linkNamesSelection, loadSaved, renderLevelChips, saveSelection, summaryLines } from "./activity-card.js";
+import { craftNote, craftsFor, expeditionLevelNote, linkNamesSelection, loadSaved, renderLevelChips, resolveCraft, saveSelection, summaryLines } from "./activity-card.js";
 
 const $ = (id) => document.getElementById(id);
 const windDiagram = createWindDiagram($("wind-diagram-panel"));
@@ -31,7 +31,7 @@ function el(tag, cls, text) {
 }
 
 const state = {
-  activities: [], spots: [], activity: null, spot: null, level: "beginner", levels: DEFAULT_LEVELS, tab: "now",
+  activities: [], spots: [], activity: null, spot: null, craft: null, level: "beginner", levels: DEFAULT_LEVELS, tab: "now",
   trip: "rec", route: null, startH: null,   // recreational or expedition, which route, and the start time (hours)
   nowWind: null,                            // the latest live wind reading, for the expedition's route cards
   nowDirection: null,                       // guidance.direction with it: how the wind meets the shore at the launch
@@ -75,6 +75,8 @@ function updateUrl() {
   if (state.activity) url.searchParams.set("activity", state.activity.slug);
   if (state.spot) url.searchParams.set("spot", state.spot.slug);
   url.searchParams.set("level", state.level);
+  if (state.craft) url.searchParams.set("craft", state.craft);
+  else url.searchParams.delete("craft");
   if (state.tab === "plan") url.searchParams.set("tab", "plan");
   else url.searchParams.delete("tab");
   const route = isExpedition() ? currentRoute() : null;
@@ -87,7 +89,7 @@ function updateUrl() {
   }
   history.replaceState(null, "", url);
   if (state.activity && state.spot) {
-    saveSelection(browserStorage(), { activity: state.activity.slug, spot: state.spot.slug, level: state.level, trip: route ? "exp" : "rec", route: route ? route.slug : null });
+    saveSelection(browserStorage(), { activity: state.activity.slug, spot: state.spot.slug, level: state.level, trip: route ? "exp" : "rec", route: route ? route.slug : null, craft: state.craft });
   }
   renderSummary();
 }
@@ -111,12 +113,30 @@ function renderSummary() {
   if (!$("summary-title")) return;
   const route = isExpedition() ? currentRoute() : null;
   const lvl = state.levels.find((l) => l.key === state.level);
+  const craft = craftsFor(spotConfig()).find((c) => c.key === state.craft);
   const { title, detail } = summaryLines({
     sport: state.activity && state.activity.name, spot: state.spot && state.spot.name,
-    levelLabel: lvl ? lvl.label : "", routeName: route ? route.name : null,
+    craftLabel: craft ? craft.label : null, levelLabel: lvl ? lvl.label : "", routeName: route ? route.name : null,
   });
   $("summary-title").textContent = title;
   $("summary-detail").textContent = detail;
+}
+
+// The boats this spot offers for this sport: chips when there is a choice, a line when there is one, nothing when the
+// spot lists none. The wind limits depend on the boat (sailing), so picking one loads the conditions and the forecast again.
+function applyCraft() {
+  const crafts = craftsFor(spotConfig());
+  state.craft = resolveCraft(state.craft, crafts);
+  setShown("craft-row", crafts.length > 1);
+  const note = craftNote(crafts);
+  if ($("craft-note")) $("craft-note").textContent = note || "";
+  setShown("craft-note", !!note);
+  if (crafts.length > 1) {
+    renderLevelChips($("craft"), crafts, state.craft, (key) => {
+      state.craft = key;
+      refreshAll();          // applyCraft runs in it, and the link, the summary and the saved choice follow
+    });
+  }
 }
 
 // Collapsed: the one-line summary and Change. Open: the whole card and Done.
@@ -222,7 +242,7 @@ function renderWindPanel(v, ctx, om) {
   if (grouped) { s.appendChild(top); s.appendChild(mid); s.appendChild(foot); }
   const tagrow = el("div", "tagrow");
   tagrow.appendChild(el("span", "chip-tag", "Wind"));
-  tagrow.appendChild(el("span", "small", `${v.levelLabel} ${ctx.activityName.toLowerCase()}`));
+  tagrow.appendChild(el("span", "small", levelTag(levelLabelFor(state.levels, state.level), ctx.activityName)));
   top.appendChild(tagrow);
   top.appendChild(el("p", "headline", v.headline || "Wind data unavailable"));
   top.appendChild(el("span", "pill", v.guidance.statusLabel));
@@ -555,7 +575,7 @@ function renderExpeditionNow() {
 }
 
 function forecastKey() {
-  return `${state.activity?.slug}|${state.spot?.slug}|${state.level}`;
+  return `${state.activity?.slug}|${state.spot?.slug}|${state.level}|${state.craft || ""}`;
 }
 
 // What this spot says about itself for the sport (lessons, rental, which levels see conditions), from the catalog.
@@ -569,7 +589,7 @@ async function loadForecast() {
   state.forecast = { key, status: "loading", payload: null };
   renderPlan();
   const res = await getJson(forecastUrl(CONFIG, {
-    spot: state.spot.slug, activity: state.activity.slug, level: state.level,
+    spot: state.spot.slug, activity: state.activity.slug, level: state.level, craft: state.craft,
   }));
   if (state.forecast.key !== key) return;   // the selection changed while this was loading
   state.forecast = res.ok
@@ -734,7 +754,7 @@ async function loadConditions() {
   hideBanner();
   try {
     const res = await fetch(
-      conditionsUrl(CONFIG, { spot: state.spot.slug, activity: state.activity.slug, level: state.level }),
+      conditionsUrl(CONFIG, { spot: state.spot.slug, activity: state.activity.slug, level: state.level, craft: state.craft }),
       { signal: ctrl.signal, headers: { Accept: "application/json" } },
     );
     if (!res.ok) {
@@ -810,6 +830,7 @@ function applyActivityLevels(wantedLevel) {
 
 function refreshAll() {
   pendingView = true;
+  applyCraft();
   applyTripControls();
   applyLevelMode();
   updateUrl();
@@ -824,6 +845,7 @@ async function init() {
   const fromLink = linkNamesSelection(location.search);
   const saved = fromLink ? null : loadSaved(browserStorage());       // a link wins over what this browser remembers
   if (saved) Object.assign(wanted, { activity: saved.activity, spot: saved.spot });
+  state.craft = saved ? saved.craft : new URLSearchParams(location.search).get("craft");
   state.level = wanted.level;
   state.plan.days = upcomingDays();
   const invited = inviteFromQuery(location.search);       // a shared link names a day and a time
@@ -857,6 +879,7 @@ async function init() {
   if (link.get("trip") === "expedition" || (saved && saved.trip === "exp")) state.trip = "exp";
   state.route = saved ? saved.route : link.get("route");
   state.startH = link.get("start");       // put on the slider's grid once the settings are known
+  applyCraft();
   const sharedDay = link.get("day") ? state.plan.days.findIndex((d) => d.iso === link.get("day")) : -1;
   if (state.trip === "exp" && sharedDay >= 0) state.plan.dayIdx = sharedDay;       // an expedition invitation opens on its day
   applyTripControls();
