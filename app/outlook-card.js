@@ -13,8 +13,7 @@ import { formatTimeSGT } from "./lib.js";
 export const FIRST_HOUR = 9;
 export const LAST_HOUR = 17;
 const SPAN = LAST_HOUR - FIRST_HOUR;
-const MIN_POINTS = 2;                   // a line needs at least two hourly values
-const STEP = 2;                         // the knots over the line and the hours under it are this many hours apart
+const INSET = 5;                        // the 9am and 5pm marks sit this far (%) inside the line's box, so their labels fit
 
 // Light wind is pale blue and strong wind is deep blue. The palest blue is kept dark enough to see on a white card.
 const SCALE = [[0, [176, 205, 240]], [4, [110, 168, 236]], [8, [42, 111, 219]], [12, [13, 44, 91]]];
@@ -26,13 +25,17 @@ export const TEXT = {
   noneTitle: "None today",
   noneText: "No remaining window is rated Good on average wind for your level. Check Plan ahead for another day.",
   leftTitle: "No window left today",
+  finishedText: "The 9am to 5pm forecast has finished for today. Check Plan ahead for tomorrow.",
   thunderTag: "Thunder outlook",
-  noThunder: "No thunder in today's forecast",
+  notNamed: "Thunder not named in today's forecasts",
+  modelSource: "MET Norway model, by hour.",
+  modelNone: "MET Norway model: no thunder by hour.",
+  afternoonNote: "Afternoon storms in Singapore often form with little warning, even when forecasts don't name them.",
+  skyLegend: "Showers and thunder by hour \u00b7 MET Norway model",
   area: "NEA \u00b7 Area forecast",
+  areaModel: "NEA \u00b7 MET Norway",
   nextTitle: "Next 2 hours",
   stillApplies: "No thunder is named for the next 2 hours. The outlook above still applies.",
-  overlapTitle: "Thunder forecast overlaps the wind window",
-  overlapText: "Monitor the nowcast closely. Do not launch if thunderstorms threaten.",
   differTitle: "The model and the measured wind differ",
 };
 
@@ -40,13 +43,15 @@ export const TEXT = {
 const PILL = { good: "ol-pill", marginal: "ol-pill ol-pill-marginal", not_suitable: "ol-pill ol-pill-avoid" };
 
 const num = (x) => typeof x === "number" && Number.isFinite(x);
+const SKY = new Set(["thunder", "showers"]);
 const text = (x) => (typeof x === "string" && x.trim() ? x.trim() : null);
 
 // ---------- words and numbers ----------
 export function hourLabel(h) {
   const hh = Math.floor(h);
   const mm = Math.round((h - hh) * 60);
-  return `${hh > 12 ? hh - 12 : hh}${mm ? `:${String(mm).padStart(2, "0")}` : ""}${hh >= 12 ? "pm" : "am"}`;
+  const h12 = hh % 12 === 0 ? 12 : hh % 12;
+  return `${h12}${mm ? `:${String(mm).padStart(2, "0")}` : ""}${hh % 24 >= 12 ? "pm" : "am"}`;
 }
 
 // "3\u20135pm", "11am\u20131pm", "9:30\u201311:30am". The am or pm is written once when both ends share it.
@@ -83,7 +88,9 @@ export function gradientCss(stops) {
   return `linear-gradient(90deg,${stops.map((s) => `${lineColour(s.kn)} ${Math.round(s.pct * 100) / 100}%`).join(",")})`;
 }
 
-const pct = (h) => ((h - FIRST_HOUR) / SPAN) * 100;
+// Where an hour sits across the line's box, in %. 9am to 5pm always fill it, evenly spaced, whatever the time of day.
+const pct = (h) => INSET + ((h - FIRST_HOUR) / SPAN) * (100 - 2 * INSET);
+const HALF_STEP = (100 - 2 * INSET) / SPAN / 2;
 
 // ---------- checking what the server sent ----------
 // The nine hours, 09:00 to 17:00. Hours that have gone have no value; every hour from the first one on has one. Anything
@@ -91,22 +98,25 @@ const pct = (h) => ((h - FIRST_HOUR) / SPAN) * 100;
 function cleanDay(day) {
   if (!day || typeof day !== "object" || !Array.isArray(day.hours)) return null;
   const kn = new Map();
+  const sky = new Map();                                   // "thunder" or "showers" for an hour (that hour to the next); nothing else is kept
   for (const h of day.hours) {
     if (!h || !Number.isInteger(h.hour) || h.hour < FIRST_HOUR || h.hour > LAST_HOUR) return null;
     if (h.kn !== null && !(num(h.kn) && h.kn >= 0)) return null;
     kn.set(h.hour, h.kn);
+    if (SKY.has(h.sky) && h.hour < LAST_HOUR) sky.set(h.hour, h.sky);
   }
   if (kn.size !== SPAN + 1) return null;
   const first = day.first_hour;
   if (first === null) {                                    // the evening: nothing is left of 9 to 5, so no hour has a value
     for (let h = FIRST_HOUR; h <= LAST_HOUR; h++) if (kn.get(h) !== null) return null;
-    return { first: null, kn, nowHour: num(day.now_hour) ? day.now_hour : LAST_HOUR + 1, endHour: LAST_HOUR };
+    return { first: null, kn, sky: new Map(), nowHour: num(day.now_hour) ? day.now_hour : LAST_HOUR + 1, endHour: LAST_HOUR };
   }
   if (!Number.isInteger(first) || first < FIRST_HOUR || first > LAST_HOUR) return null;
   for (let h = FIRST_HOUR; h <= LAST_HOUR; h++) {
     if (h < first ? kn.get(h) !== null : kn.get(h) === null) return null;
   }
-  return { first, kn, nowHour: num(day.now_hour) ? day.now_hour : first, endHour: LAST_HOUR };
+  for (const h of [...sky.keys()]) if (h < first) sky.delete(h);
+  return { first, kn, sky, nowHour: num(day.now_hour) ? day.now_hour : first, endHour: LAST_HOUR };
 }
 
 function cleanWindow(w) {
@@ -120,39 +130,52 @@ function cleanWindow(w) {
 }
 
 // ---------- the line ----------
-// Dashed and plain for the hours that have gone, coloured from the first hour the forecast has, the window drawn thicker.
-// Knots go over the line and hours under it, at the first hour the forecast has, every 2 hours after it, and 5pm where it ends.
+// Always 9am to 5pm, one mark per hour. Hours that have gone stay on the line in grey with no value (the forecast starts at
+// the current hour). The rest carry their knots, on a line coloured pale for light wind and deep blue for strong. The window
+// gets a soft blue envelope and a thicker line, blue whatever its rating: green, amber and red are only on the rating badge.
+// With no window (none left today) the bar is bare. After 5pm the whole line is grey.
 export function lineGeometry(day, window, future = false) {
-  const first = day.first;
-  if (first === null) return { evening: true, stops: [], gradient: null, pastPct: 100, nowPct: 100, marks: [], window: null };   // nothing is left of 9 to 5: all dashes
-  if (LAST_HOUR - first + 1 < MIN_POINTS) return null;
-  const hours = [];
-  for (let h = FIRST_HOUR; h <= LAST_HOUR; h++) hours.push(h);
-  const stops = hours.map((h) => ({ pct: pct(h), kn: day.kn.get(h) !== null ? day.kn.get(h) : day.kn.get(first) }));
-  const shown = [];
-  for (let h = first; h < LAST_HOUR; h += STEP) shown.push(h);
-  shown.push(LAST_HOUR);
-  // A label at the left or right end of the line is kept inside it, the others are centred on their hour.
-  const marks = shown.map((hour) => ({ hour, kind: pct(hour) < 6 ? "first" : pct(hour) > 94 ? "last" : "mid" }));
-  const geo = {
-    stops, gradient: gradientCss(stops),
-    pastPct: pct(first), nowPct: future ? null : Math.max(0, Math.min(100, pct(day.nowHour))),      // a later day has no "now"
-    marks: marks.map((m) => ({ ...m, pct: pct(m.hour), kn: day.kn.get(m.hour), colour: lineColour(day.kn.get(m.hour)), label: hourLabel(m.hour) })),
-    window: null,
-  };
-  if (window) {
-    const w = (window.end - window.start) / SPAN;
-    const left = (window.start - FIRST_HOUR) / SPAN;
-    geo.window = { leftPct: left * 100, widthPct: w * 100, bgSize: `${100 / w}% 100%`, bgPos: `${(left / (1 - w)) * 100}% 0` };
+  const first = day.first;                                    // null: nothing of 9 to 5 is left
+  const marks = [];
+  for (let h = FIRST_HOUR; h <= LAST_HOUR; h++) {
+    const gone = first === null || h < first;
+    const kn = gone ? null : day.kn.get(h);
+    marks.push({ hour: h, gone, kn, pct: pct(h), colour: gone ? null : lineColour(kn), label: hourLabel(h), kind: "mid",
+      end: !!window && !gone && (h === window.start || h === window.end) });
   }
+  const geo = {
+    evening: first === null, future, marks,
+    gone: first === FIRST_HOUR ? null : { leftPct: pct(FIRST_HOUR), widthPct: (first === null ? pct(LAST_HOUR) : pct(first)) - pct(FIRST_HOUR) },
+    live: null, window: null, envelope: null, sky: [],
+  };
+  if (first === null) return geo;
+  const width = pct(LAST_HOUR) - pct(first);
+  const stops = [];
+  for (let h = first; h <= LAST_HOUR; h++) stops.push({ pct: width > 0 ? ((pct(h) - pct(first)) / width) * 100 : 0, kn: day.kn.get(h) });
+  geo.live = { leftPct: pct(first), widthPct: width, gradient: gradientCss(stops) };
+  if (window) {
+    const w = pct(window.end) - pct(window.start);
+    const into = pct(window.start) - pct(first);
+    geo.window = { leftPct: pct(window.start), widthPct: w, bgSize: `${w > 0 ? (width / w) * 100 : 100}% 100%`, bgPos: `${width - w > 0 ? (into / (width - w)) * 100 : 0}% 0` };
+    const left = Math.max(0, pct(window.start) - HALF_STEP);
+    geo.envelope = { leftPct: left, widthPct: Math.min(100, pct(window.end) + HALF_STEP) - left };
+  }
+  // Only wet hours are marked, each between its hour and the next. None at all means the row is not drawn.
+  geo.sky = [...(day.sky || new Map()).entries()].sort((a, b) => a[0] - b[0])
+    .map(([hour, kind]) => ({ hour, kind, pct: pct(hour + 0.5), inWindow: !!window && hour >= window.start && hour + 1 <= window.end }));
   return geo;
 }
 
 function lineDescription(day, geo, window, what) {
   if (geo.evening) return "The wind forecast for 9am to 5pm has finished for today.";
-  const parts = geo.marks.map((m) => `${m.kn.toFixed(1)} knots at ${m.label}`);
+  const parts = geo.marks.filter((m) => !m.gone).map((m) => `${m.kn.toFixed(1)} knots at ${m.label}`);
   const base = `Forecast wind, ${parts.join(", ")}.`;
-  return window ? `${base} ${what}: ${rangeLabel(window.start, window.end)}.` : base;
+  const wet = ["thunder", "showers"].map((k) => {
+    const at = geo.sky.filter((m) => m.kind === k).map((m) => hourLabel(m.hour));
+    return at.length ? `${k === "thunder" ? "Thundery showers" : "Showers"} at ${at.join(", ")}.` : null;
+  }).filter(Boolean).join(" ");
+  const tail = wet ? ` ${wet}` : "";
+  return window ? `${base} ${what}: ${rangeLabel(window.start, window.end)}.${tail}` : `${base}${tail}`;
 }
 
 // ---------- the model ----------
@@ -177,16 +200,50 @@ function windModel(o, day, future = false) {
   return {
     kind, window: null, geo, description: geo ? lineDescription(day, geo, null, null) : null,
     title: kind === "none" ? TEXT.noneTitle : TEXT.leftTitle,
-    text: kind === "none" ? TEXT.noneText : `A ${len}-hour window has to start by ${clock(last)} to finish by ${clock(LAST_HOUR)}. Check Plan ahead for tomorrow.`,
+    text: kind === "none" ? TEXT.noneText
+      : day.first === null ? TEXT.finishedText
+      : `A ${len}-hour window has to start by ${hourLabel(last)} to finish by ${hourLabel(LAST_HOUR)}. Check Plan ahead for tomorrow.`,
   };
+}
+
+// The hour of an ISO time in Singapore (UTC+8, no daylight saving), with minutes as a fraction. null when it is not a time.
+export function sgtHour(iso) {
+  if (typeof iso !== "string" || !iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return ((d.getUTCHours() + 8) % 24) + d.getUTCMinutes() / 60;
 }
 
 function cleanNext2(n) {
   if (!n || typeof n !== "object" || !text(n.text)) return null;
+  const a = sgtHour(n.valid_from);
+  const b = sgtHour(n.valid_to);
   return {
     area: text(n.area), text: text(n.text), thundery: typeof n.thundery === "boolean" ? n.thundery : /thunder/i.test(n.text),
     updated: formatTimeSGT(n.updated_at), from: formatTimeSGT(n.valid_from), to: formatTimeSGT(n.valid_to),
+    range: a !== null && b !== null && b !== a ? rangeLabel(a, b === 0 ? 24 : b) : null,
   };
+}
+
+// Neighbouring hours become one stretch: [14, 15] reads 2\u20134pm.
+export function hourRanges(hours) {
+  const hs = [...new Set((hours || []).filter((h) => Number.isInteger(h) && h >= 0 && h <= 23))].sort((a, b) => a - b);
+  const out = [];
+  for (const h of hs) {
+    const prev = out[out.length - 1];
+    if (prev && prev.end === h) prev.end = h + 1;
+    else out.push({ start: h, end: h + 1 });
+  }
+  return out;
+}
+
+const REGION = { north: "North", south: "South", east: "East", west: "West", central: "Central" };
+
+// "NEA, East, this afternoon (12\u20136pm): Showers." One per half-day still to come.
+function neaLine(slot, region) {
+  const part = slot.start_hour < 12 ? "this morning" : slot.start_hour < 18 ? "this afternoon" : "tonight";
+  const where = REGION[region] ? `, ${REGION[region]}` : "";
+  return { lead: `NEA${where}, ${part} (${rangeLabel(slot.start_hour, slot.end_hour)}): `, words: sentenceCase(slot.text) || "No text" };
 }
 
 function thunderModel(o, nowHour) {
@@ -207,9 +264,24 @@ function thunderModel(o, nowHour) {
       lines = merged.map((l) => ({ range: rangeLabel(l.start, l.end), text: l.text }));
     }
   }
-  if (lines === null && !next) return null;
+  // MET Norway's hours with thunder, from now on, as stretches. known false means the model could not be used: say nothing.
+  const mt = t && t.model && typeof t.model === "object" ? t.model : null;
+  const modelKnown = !!(mt && mt.known === true && Array.isArray(mt.hours));
+  const model = modelKnown ? hourRanges(mt.hours.filter((h) => h + 1 > nowHour)).map((r) => rangeLabel(r.start, r.end)) : [];
+  // What NEA says for the half-days still to come, word for word, when it names no thunder.
+  const nea = t && t.known === true && Array.isArray(t.slots)
+    ? t.slots.filter((s) => s && num(s.start_hour) && num(s.end_hour) && s.end_hour > nowHour && s.thundery === false).map((s) => neaLine(s, t.region))
+    : [];
+  if (lines === null && !next && !modelKnown) return null;
   const caution = !!(next && !next.thundery && lines && lines.length);
-  return { lines, noThunder: lines !== null && lines.length === 0, next, caution };
+  const neaNone = lines !== null && lines.length === 0;
+  const named = !!(lines && lines.length) || model.length > 0;
+  return {
+    lines, next, caution, model, modelKnown, nea,
+    // Neither forecast names thunder, and at least one of them was read. Never "no thunder": only "not named".
+    noThunder: !named && (neaNone || modelKnown),
+    note: !named && (neaNone || modelKnown) && nowHour < 18,
+  };
 }
 
 // What the Right now cards need, or null when there is nothing to show (the switch is off, or the outlook is unavailable).
@@ -229,9 +301,7 @@ export function outlookModel(o, opts = {}) {
   // the water, so a gap between them and the model is expected and there is no warning for it: "Sources and limits" explains it instead.
   // Without model_hour (the stations head the card) the old warning, about the window, is as it always was.
   const modelHeads = Number.isInteger(c && c.model_hour) && c.model_hour >= 0 && c.model_hour <= 23 && num(c.model_kn) && num(c.measured_kn);
-  if (wind && wind.kind === "window" && o.thunder && o.thunder.overlaps_window === true) {
-    alerts.push({ kind: "thunder", title: TEXT.overlapTitle, text: TEXT.overlapText });
-  }
+  // No thunder alert: the Lightning card's thunder outlook says what NEA and the model forecast, so a third box said it twice.
   if (differs && !modelHeads && wind && wind.kind === "window") {
     alerts.push({ kind: "differs", title: TEXT.differTitle, text: `They are ${c.gap_kn.toFixed(1)} kn apart right now. Treat the wind window with caution.` });
   }
@@ -264,8 +334,8 @@ function aboutLines(src, expedition, line, window) {
   const lines = [
     "Today's wind outlook is a model forecast, for wind only. Gusts are not included. Provisional: the window length, how a window is chosen and the warning for a model that differs from the measured wind are settings not yet reviewed by an instructor.",
     ...(window ? ["The strongest window is shown whatever its rating. Marginal or Not suitable means that stretch is outside the Good range, by the same provisional ranges as the rest of the page."] : []),
-    ...(line === "line" ? ["Knots are above the line and hours below it, from the model. Deeper blue is stronger wind. The thick part is the window shown above. The dashed part has no values: the forecast starts at the current hour."] : []),
-    ...(line === "evening" ? ["The dashed line has no values: the hours from 9am to 5pm have gone."] : []),
+    ...(line === "line" ? [`Knots are above the line and hours below it, from the model. Deeper blue is stronger wind.${window ? " The blue band is the window shown above, blue whatever its rating." : ""} Grey hours have gone and have no values: the forecast starts at the current hour.`] : []),
+    ...(line === "evening" ? ["The grey line has no values: the hours from 9am to 5pm have gone."] : []),
     `${text(src.credit) || "Weather data from MET Norway"}.${times(updated, fetched)}`,
   ];
   if (expedition) lines.push("Wind for the area around the launch, not along the route.");
@@ -289,52 +359,62 @@ function labelRow(cls, marks, say) {
   const row = el("div", cls);
   row.setAttribute("aria-hidden", "true");
   for (const m of marks) {
-    const s = el("span", `ol-k-${m.kind}`, say(m));
+    const s = el("span", m.gone ? `ol-k-${m.kind} ol-k-gone` : `ol-k-${m.kind}`, say(m));
     s.style.left = pctStyle(m.pct);
     row.appendChild(s);
   }
   return row;
 }
 
+function bar(cls, part) {
+  const b = el("div", cls);
+  b.style.left = pctStyle(part.leftPct);
+  b.style.width = pctStyle(part.widthPct);
+  return b;
+}
+
 function buildLine(geo, description) {
   const wrap = el("div", "ol-line");
-  if (!geo.evening) wrap.appendChild(labelRow("ol-vals", geo.marks, (m) => m.kn.toFixed(1)));   // the knots, over the line
+  const track = el("div", "ol-track");             // the knots, the line and the hours; the window's envelope spans all three
+  if (geo.envelope) track.appendChild(bar("ol-wenv", geo.envelope));
+  track.appendChild(labelRow("ol-vals", geo.marks, (m) => (m.gone ? "" : m.kn.toFixed(1))));   // the knots, over the line
   const lw = el("div", "ol-lw");
   lw.setAttribute("role", "img");
   lw.setAttribute("aria-label", description);
-  if (!geo.evening) {
-    const ln = el("div", "ol-ln");
-    ln.style.background = geo.gradient;
+  if (geo.gone) lw.appendChild(bar("ol-gone", geo.gone));
+  if (geo.live) {
+    const ln = bar("ol-ln", geo.live);
+    ln.style.background = geo.live.gradient;
     lw.appendChild(ln);
   }
-  if (geo.pastPct > 0) {
-    const past = el("div", "ol-past");
-    past.style.width = pctStyle(geo.pastPct);
-    lw.appendChild(past);
-  }
   if (geo.window) {
-    const seg = el("div", "ol-wseg");
-    seg.style.left = pctStyle(geo.window.leftPct);
-    seg.style.width = pctStyle(geo.window.widthPct);
-    seg.style.background = geo.gradient;
+    const seg = bar("ol-wseg", geo.window);
+    seg.style.background = geo.live.gradient;
     seg.style.backgroundSize = geo.window.bgSize;
     seg.style.backgroundPosition = geo.window.bgPos;
     lw.appendChild(seg);
   }
   for (const m of geo.marks) {
-    const dot = el("i", "ol-dot");
+    const dot = el("i", m.gone ? "ol-dot ol-dot-gone" : m.end ? "ol-dot ol-dot-end" : "ol-dot");
     dot.style.left = pctStyle(m.pct);
-    dot.style.background = m.colour;
+    if (!m.gone) dot.style.background = m.colour;
+    if (m.end) dot.style.borderColor = m.colour;
     lw.appendChild(dot);
   }
-  if (!geo.evening && geo.nowPct !== null) {
-    const tick = el("div", "ol-now");
-    tick.style.left = pctStyle(geo.nowPct);
-    lw.appendChild(tick);
+  track.appendChild(lw);
+  track.appendChild(labelRow("ol-axis", geo.marks, (m) => m.label));   // the hours, under the line
+  wrap.appendChild(track);
+  if (geo.sky && geo.sky.length) {                 // showers and thunder by hour, only when there are some
+    const row = el("div", "ol-sky");
+    row.setAttribute("aria-hidden", "true");
+    for (const m of geo.sky) {
+      const ic = el("i", `ol-sky-ic ol-sky-${m.kind}`);
+      ic.style.left = pctStyle(m.pct);
+      row.appendChild(ic);
+    }
+    wrap.appendChild(row);
+    wrap.appendChild(el("p", "ol-sky-note", TEXT.skyLegend));
   }
-  wrap.appendChild(lw);
-  if (geo.evening) return wrap;                    // no numbers under a line with no values
-  wrap.appendChild(labelRow("ol-axis", geo.marks, (m) => m.label));    // the hours, under the line
   return wrap;
 }
 
@@ -343,18 +423,14 @@ export function fillWindOutlook(host, model) {
   const m = model && model.wind;
   if (!m) return false;
   host.appendChild(el("p", "ol-tag", m.tag || TEXT.windTag));
-  if (m.geo && m.geo.evening) {                    // after 6pm: just the dashed line, no words
-    host.appendChild(buildLine(m.geo, m.description));
-    return true;
-  }
   if (m.kind === "window") {
     const w = m.window;
-    host.appendChild(el("p", "ol-big", rangeLabel(w.start, w.end)));
+    const head = el("div", "ol-head");                       // the time, with its rating beside it
+    head.appendChild(el("p", "ol-big", rangeLabel(w.start, w.end)));
+    head.appendChild(el("span", PILL[w.band], w.label));
+    host.appendChild(head);
     host.appendChild(el("p", "ol-what", m.what));
-    const row = el("div", "ol-row");
-    row.appendChild(el("span", PILL[w.band], w.label));
-    row.appendChild(el("span", "ol-avg", `Avg. ${w.avg.toFixed(1)} kn${w.reason ? ` \u00b7 ${w.reason}` : ""}`));
-    host.appendChild(row);
+    host.appendChild(el("p", "ol-avg", `Avg. ${w.avg.toFixed(1)} kn${w.reason ? ` \u00b7 ${w.reason}` : ""}`));
   } else {
     host.appendChild(el("p", "ol-big ol-small", m.title));
     host.appendChild(el("p", "ol-what", m.text));
@@ -368,24 +444,41 @@ export function fillThunderOutlook(host, model) {
   const t = model && model.thunder;
   if (!t) return false;
   host.appendChild(el("p", "ol-tag ol-warn", TEXT.thunderTag));
-  if (t.lines && t.lines.length) {
+  const neaLines = (extra) => {
+    for (const n of t.nea) {
+      const p = el("p", "ol-th-src");
+      p.appendChild(el("span", null, n.lead));
+      p.appendChild(el("b", null, `${n.words}.`));
+      if (extra) p.appendChild(el("span", null, ` ${extra}`));
+      host.appendChild(p);
+    }
+  };
+  if (t.lines && t.lines.length) {                 // NEA names thunder: its own words lead, as before
     for (const l of t.lines) {
       host.appendChild(el("p", "ol-big", l.range));
       host.appendChild(el("p", "ol-th", `\u2601 ${l.text}`));
     }
-  } else if (t.noThunder) {
-    host.appendChild(el("p", "ol-th", TEXT.noThunder));
+    if (t.model.length) host.appendChild(el("p", "ol-th-src", `MET Norway model: thundery showers possible around ${t.model.join(", ")}.`));
+  } else if (t.model.length) {                     // only the model names thunder
+    host.appendChild(el("p", "ol-th", `Thundery showers possible around ${t.model.join(", ")}`));
+    host.appendChild(el("p", "ol-th-src", TEXT.modelSource));
+    neaLines("Thunder not named.");
+  } else if (t.noThunder) {                        // neither names it: say so, and what each does say
+    host.appendChild(el("p", "ol-th ol-th-quiet", TEXT.notNamed));
+    neaLines(null);
+    if (t.modelKnown) host.appendChild(el("p", "ol-th-src", TEXT.modelNone));
   }
+  if (t.note) host.appendChild(el("p", "ol-th-note", TEXT.afternoonNote));
   if (t.next) {
     const box = el("div", t.next.thundery ? "ol-next ol-next-warn" : "ol-next");
     const head = el("div", "ol-next-head");
     head.appendChild(el("b", null, TEXT.nextTitle));
     if (t.next.area) head.appendChild(el("span", "ol-next-area", `${t.next.area} area`));
     box.appendChild(head);
-    box.appendChild(el("p", null, t.next.thundery ? `${sentenceCase(t.next.text)} forecast.` : `Forecast: ${sentenceCase(t.next.text)}.`));
+    box.appendChild(el("p", null, `${sentenceCase(t.next.text)}${t.next.range ? ` \u00b7 ${t.next.range}` : ""}`));
     host.appendChild(box);
   }
-  host.appendChild(el("p", "ol-src", TEXT.area));
+  host.appendChild(el("p", "ol-src", t.modelKnown ? TEXT.areaModel : TEXT.area));
   return true;
 }
 
