@@ -246,6 +246,7 @@ h2{font-family:'Nunito',sans-serif;font-weight:800;font-size:1.2rem;margin:2rem 
   <p class="foot"><a href="/app/">Open the app</a> · <a href="/privacy.html">Privacy notice</a> · <a href="/terms.html">Terms</a></p>
 </main>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>window.WSK_REELS = { "reel-a": "https://www.instagram.com/reel/DhhlXxkx0oM/", "reel-b": "" };</script>
 <script>
 (function () {
   var q = document.getElementById("q"), none = document.getElementById("none");
@@ -284,17 +285,20 @@ h2{font-family:'Nunito',sans-serif;font-weight:800;font-size:1.2rem;margin:2rem 
     });
   });
   // Reels show only once their video is on the site (help/reel-a.mp4, help/reel-b.mp4); Instagram links from data-ig.
+  // With no video file yet, the reel shows as a link to Instagram alone.
   [].slice.call(document.querySelectorAll(".reel")).forEach(function (f) {
-    var v = f.querySelector("video");
-    fetch(v.getAttribute("src"), { method: "HEAD" }).then(function (r) {
-      if (!r.ok || !/video/.test(r.headers.get("content-type") || "")) return;
-      f.dataset.ok = "1"; f.hidden = !!q.value;
-      var ig = (window.WSK_REELS || {})[f.dataset.reel];
+    var v = f.querySelector("video"), ig = (window.WSK_REELS || {})[f.dataset.reel];
+    function show(withVideo) {
+      v.hidden = !withVideo;
       if (ig) { var s = f.querySelector(".ig"); s.querySelector("a").href = ig; s.hidden = false; }
-    }).catch(function () {});
+      if (!withVideo && !ig) return;
+      f.dataset.ok = "1"; f.hidden = !!q.value;
+    }
+    fetch(v.getAttribute("src"), { method: "HEAD" }).then(function (r) {
+      show(r.ok && /video/.test(r.headers.get("content-type") || ""));
+    }, function () { show(false); });
   });
 })();
 </script>
-<script>window.WSK_REELS = { "reel-a": "", "reel-b": "" };</script>
 </body>
 </html>
