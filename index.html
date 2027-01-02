@@ -125,6 +125,8 @@ h1 .handwrite{font-family:'Caveat',cursive;font-weight:700;color:#64B5F6;display
 /* EXPERIENCES */
 .experiences{background:var(--off-white);padding:clamp(3rem,7vw,5rem) 0}
 .exp-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1rem}
+.exp-grid-4{grid-template-columns:repeat(4,1fr)}
+.sec-head p a{color:var(--sky);font-weight:600}
 .exp-card{background:var(--white);border:1.5px solid rgba(13,44,91,.07);border-radius:16px;overflow:hidden;transition:box-shadow .15s,transform .15s;display:flex;flex-direction:column}
 .exp-card:hover{box-shadow:0 6px 24px rgba(13,44,91,.1);transform:translateY(-2px)}
 .exp-icon-wrap{height:80px;display:flex;align-items:center;justify-content:center;font-size:2.25rem;flex-shrink:0}
@@ -164,14 +166,14 @@ footer{background:#071830;padding:1.75rem 0}
 /* RESPONSIVE */
 @media(max-width:900px){
   .community-layout{grid-template-columns:1fr;gap:2.5rem}
-  .exp-grid{grid-template-columns:1fr 1fr}
+  .exp-grid,.exp-grid-4{grid-template-columns:1fr 1fr}
   .annot{display:none}
   .phone-frame{max-width:220px}
   .footer-cta-content{max-width:100%;margin-left:0;background:rgba(13,44,91,.7);}
 }
 @media(max-width:640px){
   nav .nav-hide{display:none}
-  .exp-grid{grid-template-columns:1fr}
+  .exp-grid,.exp-grid-4{grid-template-columns:1fr}
   h1{font-size:2.4rem}
   h1 .handwrite{font-size:2.6rem}
   .sport-grid{grid-template-columns:repeat(2,1fr)}
@@ -287,16 +289,17 @@ footer{background:#071830;padding:1.75rem 0}
       on the water.
     </h1>
     <p class="hero-sub">Know when to go, find people to go with, and discover what to try next.</p>
-    <a data-wsk-event="conditions_cta_clicked" href="/app/" class="btn-cta">
-      Check conditions →
-    </a>
-    <p style="margin-top:.875rem;font-size:.875rem;color:rgba(255,255,255,.8);line-height:1.55;max-width:44ch">A pilot for kayaking, sailing, SUP and windsurfing. More sports and places are on the way as more people ask for them. <a data-wsk-event="early_access_form_clicked" data-wsk-choice="next_sport" href="https://forms.gle/a8mwPQpaSkaex2w37" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline">Tell us what you'd like next.</a></p>
+    <div style="display:flex;gap:.6rem;flex-wrap:wrap">
+      <a data-wsk-event="groups_cta_clicked" href="/app/?view=discover" class="btn-cta">Find a group →</a>
+      <a data-wsk-event="conditions_cta_clicked" href="/app/" class="btn-cta" style="background:rgba(255,255,255,.14);color:#fff;border:1.5px solid rgba(255,255,255,.55)">Check conditions</a>
+    </div>
+    <p style="margin-top:.875rem;font-size:.875rem;color:rgba(255,255,255,.8);line-height:1.55;max-width:44ch">Conditions for kayaking, sailing, SUP and windsurfing. Groups are live for kayaking, with more sports on the way. <a data-wsk-event="early_access_form_clicked" data-wsk-choice="next_sport" href="https://forms.gle/a8mwPQpaSkaex2w37" target="_blank" rel="noopener" style="color:#fff;text-decoration:underline">Tell us what you'd like next.</a></p>
     <div class="hero-features">
-      <div style="font-size:.75rem;font-weight:600;color:rgba(255,255,255,.55)">What we're building</div>
+      <div style="font-size:.75rem;font-weight:600;color:rgba(255,255,255,.55)">Live now</div>
       <div class="hero-feat"><span class="hero-feat-icon">🌤</span> Conditions tailored for your sport and level</div>
-      <div class="hero-feat"><span class="hero-feat-icon">🙋</span> See who else wants to go this weekend</div>
-      <div class="hero-feat"><span class="hero-feat-icon">🧭</span> Discover new sports through your kakis</div>
-      <div class="hero-feat"><span class="hero-feat-icon">🌊</span> Build your Water Profile every time you get out</div>
+      <div class="hero-feat"><span class="hero-feat-icon">🚣</span> Kayak groups: join one, or start your own</div>
+      <div class="hero-feat"><span class="hero-feat-icon">💬</span> Group chat and a day plan, so nobody organises alone</div>
+      <div class="hero-feat"><span class="hero-feat-icon">🤝</span> My kakis: paddle again with people you've met</div>
     </div>
   </div>
   </div>
@@ -398,7 +401,7 @@ footer{background:#071830;padding:1.75rem 0}
           </div>
         </div>
         <p style="font-size:.875rem;color:var(--mist);margin-top:.75rem;line-height:1.65">
-          We're starting with kayaking, sailing, SUP and windsurfing in Singapore. The other sports come as partners join. Find people to get on the water with this weekend.
+          Conditions cover kayaking, sailing, SUP and windsurfing in Singapore. Groups start with kayaking; sailing crew is next, then the other sports.
         </p>
       </div>
       <div class="community-right">
@@ -448,96 +451,86 @@ footer{background:#071830;padding:1.75rem 0}
 </section>
 
 <!-- EXPERIENCES -->
-<section class="experiences" style="background:var(--white)">
+<section class="experiences" style="background:var(--white)" id="how-groups-work">
   <div class="wrap" style="padding-left:var(--g)">
     <div class="sec-head">
-      <h2>What a session could look like</h2>
-      <p>Examples of the sessions we want to help happen. None have run yet. Tap one you'd try and tell us when you're free.</p>
+      <h2>How groups work</h2>
+      <p>Live now for kayaking. <a href="https://www.instagram.com/reel/DhhlXxkx0oM/" target="_blank" rel="noopener" data-wsk-event="reel_a_clicked">Watch how to join</a> or read the <a href="/help/" data-wsk-event="help_link_clicked">Help Centre</a>.</p>
     </div>
-    <div class="exp-grid">
+    <div class="exp-grid exp-grid-4">
       <div class="exp-card">
-        <div class="exp-icon-wrap" style="background:linear-gradient(135deg,#E3F2FD,#BBDEFB)">⛵</div>
+        <div class="exp-icon-wrap" style="background:linear-gradient(135deg,#E3F2FD,#BBDEFB)">🔍</div>
         <div class="exp-body">
-          <div class="exp-title">Beginner windsurf at East Coast</div>
-          <p style="font-size:.8125rem;color:var(--mist);line-height:1.5;margin:0 0 8px">Saturday morning, for first-timers.</p>
-          <div class="exp-meta-row">
-            <div class="exp-again" style="color:var(--mist)">Example only. Nothing scheduled yet.</div>
-          </div>
-          <button class="btn-again" onclick="window.open('https://forms.gle/a8mwPQpaSkaex2w37','_blank','noopener')">I'd try this</button>
+          <div class="exp-title">1. Find or start a group</div>
+          <p style="font-size:.8125rem;color:var(--mist);line-height:1.5;margin:0">Browse Discover, open a friend's invitation, or start your own. Joining is free and you can leave any time.</p>
         </div>
       </div>
       <div class="exp-card">
-        <div class="exp-icon-wrap" style="background:linear-gradient(135deg,#E0F7FA,#B2EBF2)">🧘</div>
+        <div class="exp-icon-wrap" style="background:linear-gradient(135deg,#E3F2FD,#BBDEFB)">✅</div>
         <div class="exp-body">
-          <div class="exp-title">Beginner SUP at Marina Barrage</div>
-          <p style="font-size:.8125rem;color:var(--mist);line-height:1.5;margin:0 0 8px">Sunday morning, calm water, no experience needed.</p>
-          <div class="exp-meta-row">
-            <div class="exp-again" style="color:var(--mist)">Example only. Nothing scheduled yet.</div>
-          </div>
-          <button class="btn-again" onclick="window.open('https://forms.gle/a8mwPQpaSkaex2w37','_blank','noopener')">I'd try this</button>
+          <div class="exp-title">2. Confirm the day before</div>
+          <p style="font-size:.8125rem;color:var(--mist);line-height:1.5;margin:0">Answers open 24 hours before, once the forecast is firmer. The group goes ahead when enough people say I'm going.</p>
         </div>
       </div>
       <div class="exp-card">
-        <div class="exp-icon-wrap" style="background:linear-gradient(135deg,#EDE7F6,#D1C4E9)">🚣</div>
+        <div class="exp-icon-wrap" style="background:linear-gradient(135deg,#E3F2FD,#BBDEFB)">📍</div>
         <div class="exp-body">
-          <div class="exp-title">Sunset kayak at Lazarus Island</div>
-          <p style="font-size:.8125rem;color:var(--mist);line-height:1.5;margin:0 0 8px">Saturday afternoon, an easy paddle with a small group.</p>
-          <div class="exp-meta-row">
-            <div class="exp-again" style="color:var(--mist)">Example only. Nothing scheduled yet.</div>
-          </div>
-          <button class="btn-again" onclick="window.open('https://forms.gle/a8mwPQpaSkaex2w37','_blank','noopener')">I'd try this</button>
+          <div class="exp-title">3. Meet with the day plan</div>
+          <p style="font-size:.8125rem;color:var(--mist);line-height:1.5;margin:0">The operator, meeting point and time, plus a group chat to find each other. Everyone pays the operator directly.</p>
         </div>
       </div>
+      <div class="exp-card">
+        <div class="exp-icon-wrap" style="background:linear-gradient(135deg,#E3F2FD,#BBDEFB)">🤝</div>
+        <div class="exp-body">
+          <div class="exp-title">4. Check in, stay kakis</div>
+          <p style="font-size:.8125rem;color:var(--mist);line-height:1.5;margin:0">Tap I'm here together, and you'll find each other in My kakis for the next trip.</p>
+        </div>
+      </div>
+    </div>
+    <div style="margin-top:1.5rem"><a data-wsk-event="groups_cta_clicked" data-wsk-choice="how_it_works" href="/app/?view=discover" class="btn-cta" style="box-shadow:none">Find a group →</a></div>
+  </div>
+</section>
+<!-- COMING NEXT: SAILING CREW -->
+<section class="crew-next" aria-label="Coming next: sailing crew">
+  <div class="wrap crew-wrap">
+    <div class="crew-copy">
+      <span class="crew-badge">Coming next</span>
+      <h2>Crew for sailing races</h2>
+      <p>Skippers post a race or sail with the positions they need. Crew ask to join, and the skipper picks. Across all clubs, with each club's rules shown on the race.</p>
+      <ul class="crew-list">
+        <li><b>Skippers</b> fill bow, pit and trim without chasing WhatsApp groups.</li>
+        <li><b>Crew</b> find a boat for Saturday's race, and build a sailing CV as they go.</li>
+        <li><b>Regattas</b> show every boat still looking for crew, in one place.</li>
+      </ul>
+      <a class="crew-btn" data-wsk-event="sailing_crew_form_clicked" href="https://forms.gle/peojVkLyVCERBS1W8" target="_blank" rel="noopener">Tell me when it's ready</a>
+      <p class="crew-note">Not live yet. We'll email you when the first races are on it.</p>
+    </div>
+    <div class="crew-shots" aria-hidden="true">
+      <img src="/crew-preview-1.jpg" loading="lazy" alt="" class="s1"><img src="/crew-preview-2.jpg" loading="lazy" alt="" class="s2">
+      <span class="crew-prev">Preview</span>
     </div>
   </div>
 </section>
-<!-- WATER PROFILE -->
-<section class="experiences">
-  <div class="wrap" style="padding-left:var(--g)">
-    <div class="sec-head">
-      <span style="display:inline-block;background:var(--sky-light);color:var(--blue);font-size:.75rem;font-weight:600;padding:3px 10px;border-radius:999px;margin-bottom:.625rem">Coming soon</span>
-      <h2>Your Water Profile grows every time you get out.</h2>
-      <p>Every session counts. WSK tracks what you've done, who you've done it with, and what you've unlocked along the way.</p>
-    </div>
-    <div class="profile-grid">
-      <div style="background:var(--white);border:1.5px solid rgba(13,44,91,.07);border-radius:18px;padding:2rem;text-align:center">
-        <div style="font-size:2.5rem;margin-bottom:.75rem">🌊</div>
-        <div style="font-family:'Nunito',sans-serif;font-weight:900;font-size:1.75rem;color:var(--navy)">Water Days</div>
-        <p style="font-size:.875rem;color:var(--mist);margin-top:.5rem;line-height:1.55">Every day you actually get on the water counts. Hit milestones. Share them.</p>
-        <div style="display:flex;justify-content:center;gap:.375rem;margin-top:1rem;flex-wrap:wrap">
-          <span style="font-size:.75rem;padding:3px 8px;border-radius:999px;background:var(--sky-light);color:var(--sky)">1</span>
-          <span style="font-size:.75rem;padding:3px 8px;border-radius:999px;background:var(--sky-light);color:var(--sky)">5</span>
-          <span style="font-size:.75rem;padding:3px 8px;border-radius:999px;background:var(--sky-light);color:var(--sky)">10</span>
-          <span style="font-size:.75rem;padding:3px 8px;border-radius:999px;background:var(--sky-light);color:var(--sky)">25</span>
-          <span style="font-size:.75rem;padding:3px 8px;border-radius:999px;background:var(--sky-light);color:var(--sky)">50</span>
-          <span style="font-size:.75rem;padding:3px 8px;border-radius:999px;background:var(--sky-light);color:var(--sky)">100</span>
-        </div>
-      </div>
-      <div style="background:var(--white);border:1.5px solid rgba(13,44,91,.07);border-radius:18px;padding:2rem;text-align:center">
-        <div style="font-size:2.5rem;margin-bottom:.75rem">🧭</div>
-        <div style="font-family:'Nunito',sans-serif;font-weight:900;font-size:1.75rem;color:var(--navy)">Sports Unlocked</div>
-        <p style="font-size:.875rem;color:var(--mist);margin-top:.5rem;line-height:1.55">Try a new watersport for the first time and unlock it. Your kakis' curiosity might be all you need.</p>
-        <div style="margin-top:1rem;background:var(--sky-light);border-radius:10px;padding:.625rem;font-size:.8125rem;color:var(--sky);font-weight:600">
-          🔓 NEW SPORT UNLOCKED · Wakesurfing
-        </div>
-      </div>
-      <div style="background:var(--white);border:1.5px solid rgba(13,44,91,.07);border-radius:18px;padding:2rem;text-align:center">
-        <div style="font-size:2.5rem;margin-bottom:.75rem">👥</div>
-        <div style="font-family:'Nunito',sans-serif;font-weight:900;font-size:1.75rem;color:var(--navy)">Kakis Met</div>
-        <p style="font-size:.875rem;color:var(--mist);margin-top:.5rem;line-height:1.55">Counts people you've actually been on the water with. Not followers. Not connections. Real kakis.</p>
-        <div style="display:flex;justify-content:center;gap:.375rem;margin-top:1rem;flex-wrap:wrap">
-          <span style="font-size:.75rem;padding:3px 8px;border-radius:999px;background:#E8F5E9;color:#2E7D32">1</span>
-          <span style="font-size:.75rem;padding:3px 8px;border-radius:999px;background:#E8F5E9;color:#2E7D32">5</span>
-          <span style="font-size:.75rem;padding:3px 8px;border-radius:999px;background:#E8F5E9;color:#2E7D32">10</span>
-          <span style="font-size:.75rem;padding:3px 8px;border-radius:999px;background:#E8F5E9;color:#2E7D32">25</span>
-          <span style="font-size:.75rem;padding:3px 8px;border-radius:999px;background:#E8F5E9;color:#2E7D32">50</span>
-        </div>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- FOOTER CTA -->
+<style>
+.crew-next{background:var(--off-white);color:var(--navy);padding:clamp(3rem,7vw,5rem) 0;overflow:hidden}
+.crew-wrap{display:grid;grid-template-columns:1.05fr 1fr;gap:clamp(1.5rem,4vw,3rem);align-items:center;padding-left:var(--g)}
+.crew-badge{display:inline-block;background:#FFF1C2;color:#7a5a00;font-weight:800;font-size:.75rem;letter-spacing:.06em;text-transform:uppercase;border-radius:999px;padding:.2rem .7rem}
+.crew-copy h2{font-family:'Nunito',sans-serif;font-weight:900;font-size:clamp(1.6rem,3.4vw,2.3rem);letter-spacing:-.02em;line-height:1.12;margin:.6rem 0 .6rem;color:var(--navy)}
+.crew-copy>p{color:var(--mist);line-height:1.6;max-width:46ch}
+.crew-list{list-style:none;margin:1rem 0 1.4rem;padding:0;display:grid;gap:.55rem}
+.crew-list li{color:var(--mist);font-size:.95rem;line-height:1.5;padding-left:1.4rem;position:relative}
+.crew-list li::before{content:"\26F5";position:absolute;left:0;top:0;font-size:.85rem}
+.crew-list b{color:var(--navy)}
+.crew-btn{display:inline-block;background:transparent;color:var(--sky);border:1.5px solid var(--sky);font-weight:700;border-radius:12px;padding:.75rem 1.2rem;text-decoration:none}
+.crew-btn:hover{background:var(--sky);color:#fff}
+.crew-note{font-size:.85rem;color:var(--mist);margin-top:.8rem}
+.crew-shots{position:relative;height:clamp(360px,42vw,470px)}
+.crew-shots img{position:absolute;width:min(62%,260px);border-radius:18px;box-shadow:0 12px 32px rgba(13,44,91,.14);border:1px solid rgba(13,44,91,.08);background:#fff}
+.crew-shots .s1{left:0;top:0}
+.crew-shots .s2{right:0;bottom:0}
+.crew-prev{position:absolute;left:0;bottom:0;font-size:.7rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mist)}
+@media(max-width:760px){.crew-wrap{grid-template-columns:1fr;padding-right:var(--g)}.crew-shots{height:380px}}
+</style>
 <section class="footer-cta">
   <div class="footer-cta-bg"></div>
   <div class="footer-cta-overlay"></div>
@@ -546,8 +539,8 @@ footer{background:#071830;padding:1.75rem 0}
     <h2 style="font-family:'Nunito',sans-serif;font-weight:900;font-size:clamp(1.5rem,3vw,2.2rem);color:var(--white);letter-spacing:-.02em;line-height:1.15;margin-bottom:.25rem">More days on the water.</h2>
     <div style="font-family:'Caveat',cursive;font-weight:700;font-size:clamp(1.75rem,3.5vw,2.6rem);color:#64B5F6;line-height:1;text-decoration:underline;text-decoration-color:rgba(100,181,246,.4);text-underline-offset:4px;margin-bottom:1rem">With the right people.</div>
     <p style="color:rgba(255,255,255,.75);font-size:.9375rem;margin-bottom:1.5rem;line-height:1.6;max-width:36ch">Be part of a community that helps you get out on the water more often, with the right people.</p>
-    <a data-wsk-event="early_access_form_clicked" data-wsk-choice="join_button" href="https://forms.gle/a8mwPQpaSkaex2w37" target="_blank" rel="noopener" class="btn-cta">Join early access →</a>
-    <p class="footer-note">No spam. We use your answers to find sessions that fit you and to show businesses how many people want an activity. We never share your name or contact details without your say-so. <a href="/privacy.html" style="color:inherit;text-decoration:underline">Privacy notice</a></p>
+    <a data-wsk-event="groups_cta_clicked" data-wsk-choice="footer" href="/app/?view=discover" class="btn-cta">Find a group →</a>
+    <p class="footer-note">Sign in with Google to join. <a href="/help/" style="color:inherit;text-decoration:underline">Help Centre</a> · <a href="/privacy.html" style="color:inherit;text-decoration:underline">Privacy notice</a></p>
   </div>
 </section>
 
